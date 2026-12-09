@@ -31,6 +31,7 @@ service cloud.firestore {
           'name',
           'category',
           'location',
+          'loserPhone',
           'status',
           'ownerId',
           'createdAt',
@@ -40,6 +41,7 @@ service cloud.firestore {
           'name',
           'category',
           'location',
+          'loserPhone',
           'status',
           'ownerId',
           'createdAt',
@@ -48,6 +50,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
         && data.location is string && data.location.size() >= 1 && data.location.size() <= 120
+        && data.loserPhone is string && data.loserPhone.size() <= 30 && data.loserPhone.matches('^[0-9\\-+()\\s]*$')
         && data.status in ['보관중', '반환완료']
         && data.ownerId is string
         && data.ownerId.size() >= 1
@@ -81,8 +84,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && existing().status == '보관중'
-        && incoming().status == '반환완료'
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && (
+          // Action 1: Record or update owner contact phone while in custody
+          (incoming().status == '보관중' && incoming().diff(existing()).affectedKeys().hasOnly(['loserPhone', 'updatedAt'])) ||
+          // Action 2: Mark item as returned (optionally recording owner contact phone)
+          (incoming().status == '반환완료' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (incoming().status == '반환완료' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'loserPhone', 'updatedAt']))
+        );
 
       allow delete: if isValidId(itemId)
         && isVerifiedUser()

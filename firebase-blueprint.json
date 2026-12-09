@@ -23,6 +23,13 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "loserPhone": {
+          "type": "string",
+          "description": "Contact phone number of the person who lost the item (분실자 전화번호)",
+          "minLength": 0,
+          "maxLength": 30,
+          "pattern": "^[0-9\\-+()\\s]*$"
+        },
         "status": {
           "type": "string",
           "description": "Custody status: starts as 보관중 and transitions once to 반환완료",
@@ -50,6 +57,7 @@
         "name",
         "category",
         "location",
+        "loserPhone",
         "status",
         "ownerId",
         "createdAt",

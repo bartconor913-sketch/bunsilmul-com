@@ -70,7 +70,8 @@
       }
 
       button,
-      input {
+      input,
+      select {
         font: inherit;
       }
 
@@ -339,6 +340,14 @@
         gap: 14px;
       }
 
+      .form-subrow {
+        margin-top: 14px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 14px;
+        align-items: end;
+      }
+
       .form-stack {
         display: flex;
         flex-direction: column;
@@ -453,8 +462,18 @@
       .search-input {
         min-height: 36px;
         padding: 6px 10px;
-        width: 190px;
+        width: 170px;
         font-size: 13px;
+      }
+
+      .select-filter {
+        min-height: 36px;
+        padding: 6px 28px 6px 10px;
+        width: auto;
+        min-width: 120px;
+        max-width: 170px;
+        font-size: 13px;
+        cursor: pointer;
       }
 
       .segmented {
@@ -709,6 +728,60 @@
         flex-wrap: wrap;
       }
 
+      /* Phone Recording Modal */
+      dialog.phone-dialog {
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        padding: 0;
+        width: min(440px, calc(100vw - 32px));
+        background-color: var(--bg-surface);
+        color: var(--text-primary);
+        box-shadow: 0 20px 40px rgba(15, 23, 42, 0.16);
+      }
+
+      dialog.phone-dialog::backdrop {
+        background-color: rgba(15, 23, 42, 0.45);
+      }
+
+      .dialog-inner {
+        padding: 24px;
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 14px;
+        margin-bottom: 16px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .dialog-title {
+        margin: 0 0 4px;
+        font-size: 17px;
+        font-weight: 700;
+      }
+
+      .dialog-item-meta {
+        margin: 0;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      .dialog-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 18px;
+      }
+
+      .phone-value {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
       .hidden {
         display: none !important;
       }
@@ -733,7 +806,8 @@
           padding: 20px 16px 48px;
         }
 
-        .form-grid-3 {
+        .form-grid-3,
+        .form-subrow {
           grid-template-columns: 1fr;
         }
 
@@ -884,7 +958,18 @@
               </div>
             </div>
 
-            <div class="form-actions">
+            <div class="form-subrow">
+              <div class="field">
+                <label for="item-phone">분실자 전화번호 (선택)</label>
+                <input
+                  id="item-phone"
+                  name="loserPhone"
+                  type="tel"
+                  class="input input-mono"
+                  maxlength="30"
+                  placeholder="예: 010-1234-5678 (확인 시 입력)"
+                />
+              </div>
               <button id="register-btn" type="submit" class="btn btn-primary">
                 등록하기
               </button>
@@ -901,9 +986,16 @@
                   id="search-input"
                   type="search"
                   class="input search-input"
-                  placeholder="물품·장소 검색"
-                  aria-label="물품 또는 발견 장소 검색"
+                  placeholder="물품명 검색"
+                  aria-label="물품명 검색"
                 />
+                <select
+                  id="category-filter"
+                  class="input select-filter"
+                  aria-label="분류별 필터"
+                >
+                  <option value="all">전체 분류</option>
+                </select>
                 <div class="segmented" role="group" aria-label="상태 필터">
                   <button type="button" data-filter="all" class="active">전체</button>
                   <button type="button" data-filter="보관중">보관중</button>
@@ -979,6 +1071,8 @@
             </div>
           </form>
 
+          <div id="calc-inline-error" class="notice notice-error hidden" role="alert" aria-live="polite"></div>
+
           <div
             id="calc-result-box"
             class="calc-result hidden"
@@ -1011,6 +1105,43 @@
         </section>
       </div>
     </main>
+
+    <!-- Owner Phone Number Recording Window -->
+    <dialog id="phone-modal" class="phone-dialog" aria-labelledby="phone-modal-title">
+      <div class="dialog-inner">
+        <div class="dialog-header">
+          <div>
+            <h3 id="phone-modal-title" class="dialog-title">분실자 전화번호 기록</h3>
+            <p id="phone-modal-item-info" class="dialog-item-meta"></p>
+          </div>
+        </div>
+
+        <form id="phone-modal-form" novalidate>
+          <div class="field">
+            <label for="modal-phone-input">분실자 전화번호</label>
+            <input
+              id="modal-phone-input"
+              type="tel"
+              class="input input-mono"
+              maxlength="30"
+              placeholder="예: 010-1234-5678"
+              autocomplete="tel"
+            />
+          </div>
+
+          <div id="phone-modal-error" class="notice notice-error hidden" role="alert"></div>
+
+          <div class="dialog-actions">
+            <button id="phone-modal-cancel" type="button" class="btn btn-secondary btn-sm">
+              취소
+            </button>
+            <button id="phone-modal-save" type="submit" class="btn btn-primary btn-sm">
+              저장하기
+            </button>
+          </div>
+        </form>
+      </div>
+    </dialog>
 
     <footer class="footer">
       <span>분실물 통합 관리 · 단일 HTML 문서</span>
@@ -1117,10 +1248,12 @@
       const itemNameInput = document.getElementById('item-name');
       const itemCategoryInput = document.getElementById('item-category');
       const itemLocationInput = document.getElementById('item-location');
+      const itemPhoneInput = document.getElementById('item-phone');
       const registerBtn = document.getElementById('register-btn');
       const registryFeedback = document.getElementById('registry-feedback');
 
       const searchInput = document.getElementById('search-input');
+      const categoryFilterSelect = document.getElementById('category-filter');
       const filterButtons = Array.from(
         document.querySelectorAll('.segmented button[data-filter]')
       );
@@ -1134,6 +1267,7 @@
       const calcFoundInput = document.getElementById('calc-found-date');
       const calcBaseInput = document.getElementById('calc-base-date');
       const calcDaysInput = document.getElementById('calc-retention-days');
+      const calcInlineError = document.getElementById('calc-inline-error');
       const calcResultBox = document.getElementById('calc-result-box');
       const calcVerdictText = document.getElementById('calc-verdict-text');
       const calcMetricsGrid = document.getElementById('calc-metrics-grid');
@@ -1143,13 +1277,25 @@
       const calcRemainVal = document.getElementById('calc-remain-val');
       const calcExplainText = document.getElementById('calc-explain-text');
 
+      const phoneModal = document.getElementById('phone-modal');
+      const phoneModalItemInfo = document.getElementById('phone-modal-item-info');
+      const phoneModalForm = document.getElementById('phone-modal-form');
+      const modalPhoneInput = document.getElementById('modal-phone-input');
+      const phoneModalError = document.getElementById('phone-modal-error');
+      const phoneModalCancel = document.getElementById('phone-modal-cancel');
+      const phoneModalSave = document.getElementById('phone-modal-save');
+
       // Application State
       let currentUser = null;
       let authReady = false;
       let unsubscribeItems = null;
       let allItems = [];
       let activeFilter = 'all';
+      let activeCategory = 'all';
       let searchKeyword = '';
+      let editingPhoneItemId = null;
+
+      const PHONE_PATTERN = /^[0-9\-+()\s]*$/;
 
       function showFeedback(message, type = 'info') {
         if (!message) {
@@ -1221,6 +1367,30 @@
         kpiReturned.textContent = String(returned);
       }
 
+      function updateCategoryFilterOptions() {
+        const categories = Array.from(
+          new Set(
+            allItems
+              .map((item) => (typeof item.category === 'string' ? item.category.trim() : ''))
+              .filter(Boolean)
+          )
+        ).sort((a, b) => a.localeCompare(b, 'ko'));
+
+        if (activeCategory !== 'all' && !categories.includes(activeCategory)) {
+          activeCategory = 'all';
+        }
+
+        const optionsHtml = [
+          '<option value="all">전체 분류</option>',
+          ...categories.map(
+            (cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`
+          ),
+        ].join('');
+
+        categoryFilterSelect.innerHTML = optionsHtml;
+        categoryFilterSelect.value = activeCategory;
+      }
+
       function renderItemsList() {
         if (!authReady) {
           renderLoadingSkeleton();
@@ -1241,12 +1411,11 @@
         const filtered = allItems.filter((item) => {
           const matchesStatus =
             activeFilter === 'all' || item.status === activeFilter;
+          const matchesCategory =
+            activeCategory === 'all' || item.category === activeCategory;
           const matchesKeyword =
-            !keyword ||
-            item.name.toLowerCase().includes(keyword) ||
-            item.category.toLowerCase().includes(keyword) ||
-            item.location.toLowerCase().includes(keyword);
-          return matchesStatus && matchesKeyword;
+            !keyword || item.name.toLowerCase().includes(keyword);
+          return matchesStatus && matchesCategory && matchesKeyword;
         });
 
         if (allItems.length === 0) {
@@ -1263,7 +1432,7 @@
           listContainer.innerHTML = `
             <div class="state-box">
               <p>선택한 조건에 해당하는 분실물이 없습니다.</p>
-              <span class="state-hint">필터 또는 검색어를 변경해 보세요.</span>
+              <span class="state-hint">물품명 검색어 또는 분류·상태 필터를 변경해 보세요.</span>
             </div>
           `;
           return;
@@ -1274,15 +1443,24 @@
             const isStored = item.status === '보관중';
             const statusClass = isStored ? 'status-stored' : 'status-returned';
             const safeId = escapeHtml(item.id);
+            const phoneStr =
+              typeof item.loserPhone === 'string' && item.loserPhone.trim()
+                ? `<span class="phone-value">${escapeHtml(item.loserPhone.trim())}</span>`
+                : '미등록';
+            const phoneBtnLabel =
+              typeof item.loserPhone === 'string' && item.loserPhone.trim()
+                ? '연락처 수정'
+                : '전화번호 기록';
             const actionHtml = isStored
-              ? `<button type="button" class="btn btn-return btn-sm" data-action="complete" data-id="${safeId}">반환 완료</button>`
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-action="phone" data-id="${safeId}">${phoneBtnLabel}</button>
+                 <button type="button" class="btn btn-return btn-sm" data-action="complete" data-id="${safeId}">반환 완료</button>`
               : '';
 
             return `
               <tr>
                 <td>
                   <div class="item-primary">${escapeHtml(item.name)}</div>
-                  <div class="item-meta">${escapeHtml(item.category)} · ${escapeHtml(item.location)}</div>
+                  <div class="item-meta">${escapeHtml(item.category)} · ${escapeHtml(item.location)} · 분실자 연락처 ${phoneStr}</div>
                 </td>
                 <td class="item-date">${escapeHtml(formatTimestamp(item.createdAt))}</td>
                 <td>
@@ -1303,7 +1481,7 @@
           <table>
             <thead>
               <tr>
-                <th>물품 정보 (물품명 · 분류 · 발견 장소)</th>
+                <th>물품 정보 (물품명 · 분류 · 발견 장소 · 연락처)</th>
                 <th>등록 일시</th>
                 <th>상태</th>
                 <th class="th-right">관리</th>
@@ -1352,6 +1530,7 @@
 
             allItems = items;
             updateKpis();
+            updateCategoryFilterOptions();
             renderItemsList();
           },
           (error) => {
@@ -1423,6 +1602,7 @@
           }
           allItems = [];
           updateKpis();
+          updateCategoryFilterOptions();
           authUserLabel.textContent = '';
           authUserLabel.classList.add('hidden');
           authActionBtn.textContent = 'Google 로그인';
@@ -1445,9 +1625,18 @@
         const name = itemNameInput.value.trim().slice(0, 100);
         const category = itemCategoryInput.value.trim().slice(0, 50);
         const location = itemLocationInput.value.trim().slice(0, 120);
+        const loserPhone = itemPhoneInput.value.trim().slice(0, 30);
 
         if (!name || !category || !location) {
           showFeedback('물품명, 분류, 발견 장소를 모두 입력해 주세요.', 'error');
+          return;
+        }
+
+        if (!PHONE_PATTERN.test(loserPhone)) {
+          showFeedback(
+            '분실자 전화번호는 숫자, 하이픈(-), 괄호, + 기호만 입력할 수 있습니다.',
+            'error'
+          );
           return;
         }
 
@@ -1459,6 +1648,7 @@
             name,
             category,
             location,
+            loserPhone,
             status: '보관중',
             ownerId: currentUser.uid,
             createdAt: serverTimestamp(),
@@ -1476,7 +1666,80 @@
         }
       });
 
-      // Item Row Actions ([반환 완료] & 삭제)
+      // Owner Phone Recording Modal
+      function openPhoneModal(item) {
+        editingPhoneItemId = item.id;
+        phoneModalItemInfo.textContent = `${item.name} (${item.category} · ${item.location})`;
+        modalPhoneInput.value =
+          typeof item.loserPhone === 'string' ? item.loserPhone : '';
+        phoneModalError.classList.add('hidden');
+        phoneModalError.textContent = '';
+
+        if (typeof phoneModal.showModal === 'function') {
+          phoneModal.showModal();
+        } else {
+          phoneModal.setAttribute('open', '');
+        }
+        modalPhoneInput.focus();
+      }
+
+      function closePhoneModal() {
+        editingPhoneItemId = null;
+        if (typeof phoneModal.close === 'function') {
+          phoneModal.close();
+        } else {
+          phoneModal.removeAttribute('open');
+        }
+      }
+
+      phoneModalCancel.addEventListener('click', closePhoneModal);
+
+      phoneModal.addEventListener('click', (event) => {
+        if (event.target === phoneModal) {
+          closePhoneModal();
+        }
+      });
+
+      phoneModalForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!currentUser || !editingPhoneItemId) return;
+
+        const phoneVal = modalPhoneInput.value.trim().slice(0, 30);
+        if (!PHONE_PATTERN.test(phoneVal)) {
+          phoneModalError.textContent =
+            '전화번호는 숫자, 하이픈(-), 괄호, + 기호만 입력해 주세요.';
+          phoneModalError.classList.remove('hidden');
+          return;
+        }
+
+        phoneModalError.classList.add('hidden');
+        phoneModalSave.disabled = true;
+        phoneModalSave.textContent = '저장 중...';
+
+        const docPath = `${COLLECTION_PATH}/${editingPhoneItemId}`;
+        try {
+          await updateDoc(doc(db, COLLECTION_PATH, editingPhoneItemId), {
+            loserPhone: phoneVal,
+            updatedAt: serverTimestamp(),
+          });
+          closePhoneModal();
+          showFeedback(
+            phoneVal
+              ? '분실자 전화번호가 기록되었습니다.'
+              : '분실자 전화번호가 지워졌습니다.',
+            'success'
+          );
+        } catch (error) {
+          phoneModalError.textContent = '전화번호 저장 중 오류가 발생했습니다.';
+          phoneModalError.classList.remove('hidden');
+          handleFirestoreError(error, OperationType.UPDATE, docPath);
+        } finally {
+          phoneModalSave.disabled = false;
+          phoneModalSave.textContent = '저장하기';
+        }
+      });
+
+      // Item Row Actions ([전화번호 기록], [반환 완료], [삭제])
       listContainer.addEventListener('click', async (event) => {
         const button = event.target.closest('button[data-action][data-id]');
         if (!button || !currentUser) return;
@@ -1486,15 +1749,27 @@
         if (!itemId) return;
 
         const docPath = `${COLLECTION_PATH}/${itemId}`;
+        const targetItem = allItems.find((item) => item.id === itemId);
+
+        if (action === 'phone') {
+          if (targetItem) {
+            openPhoneModal(targetItem);
+          }
+          return;
+        }
 
         if (action === 'complete') {
           button.disabled = true;
           button.textContent = '처리 중...';
+          const payload = {
+            status: '반환완료',
+            updatedAt: serverTimestamp(),
+          };
+          if (targetItem && typeof targetItem.loserPhone !== 'string') {
+            payload.loserPhone = '';
+          }
           try {
-            await updateDoc(doc(db, COLLECTION_PATH, itemId), {
-              status: '반환완료',
-              updatedAt: serverTimestamp(),
-            });
+            await updateDoc(doc(db, COLLECTION_PATH, itemId), payload);
             showFeedback('상태가 ‘반환완료’로 변경되었습니다.', 'success');
           } catch (error) {
             button.disabled = false;
@@ -1526,6 +1801,11 @@
         });
       });
 
+      categoryFilterSelect.addEventListener('change', () => {
+        activeCategory = categoryFilterSelect.value || 'all';
+        renderItemsList();
+      });
+
       searchInput.addEventListener('input', () => {
         searchKeyword = searchInput.value;
         renderItemsList();
@@ -1548,13 +1828,57 @@
         return `${yyyy}-${mm}-${dd}`;
       }
 
-      function calculateRetention() {
+      function validateCalculatorInputs() {
         const foundStr = calcFoundInput.value;
         const baseStr = calcBaseInput.value;
-        const retentionDays = Number.parseInt(calcDaysInput.value, 10);
+        const rawDays = calcDaysInput.value.trim();
+        const retentionDays = Number(rawDays);
 
         const foundDayNum = parseDateAsUtcDays(foundStr);
         const baseDayNum = parseDateAsUtcDays(baseStr);
+
+        const errors = [];
+
+        if (foundDayNum === null || baseDayNum === null) {
+          errors.push('습득일과 기준일을 모두 선택해 주세요.');
+        } else if (baseDayNum < foundDayNum) {
+          errors.push(
+            '기준일이 습득일보다 빠릅니다. 기준일은 습득일과 같거나 이후 날짜여야 합니다.'
+          );
+        }
+
+        if (
+          rawDays === '' ||
+          Number.isNaN(retentionDays) ||
+          !Number.isInteger(retentionDays) ||
+          retentionDays <= 0
+        ) {
+          errors.push(
+            '보관 기한(일)이 0 이하이거나 올바르지 않습니다. 1일 이상의 정수를 입력해 주세요.'
+          );
+        }
+
+        return {
+          valid: errors.length === 0,
+          errors,
+          foundDayNum,
+          baseDayNum,
+          retentionDays,
+        };
+      }
+
+      function showCalcValidationError(errors) {
+        calcInlineError.textContent = errors.join(' ');
+        calcInlineError.classList.remove('hidden');
+      }
+
+      function clearCalcValidationError() {
+        calcInlineError.textContent = '';
+        calcInlineError.classList.add('hidden');
+      }
+
+      function calculateRetention() {
+        const check = validateCalculatorInputs();
 
         calcResultBox.classList.remove(
           'hidden',
@@ -1563,29 +1887,18 @@
           'is-invalid'
         );
 
-        if (
-          foundDayNum === null ||
-          baseDayNum === null ||
-          Number.isNaN(retentionDays) ||
-          retentionDays < 1
-        ) {
+        if (!check.valid) {
+          showCalcValidationError(check.errors);
           calcResultBox.classList.add('is-invalid');
-          calcVerdictText.textContent = '입력값 확인 필요';
+          calcVerdictText.textContent = '입력 오류';
           calcMetricsGrid.classList.add('hidden');
-          calcExplainText.textContent =
-            '습득일, 기준일, 보관 기한(1일 이상의 정수)을 정확히 입력해 주세요.';
+          calcExplainText.textContent = check.errors.join(' ');
           return;
         }
 
-        const elapsedDays = baseDayNum - foundDayNum;
-        if (elapsedDays < 0) {
-          calcResultBox.classList.add('is-invalid');
-          calcVerdictText.textContent = '날짜 순서 오류';
-          calcMetricsGrid.classList.add('hidden');
-          calcExplainText.textContent =
-            '기준일은 습득일과 같거나 습득일 이후 날짜여야 합니다.';
-          return;
-        }
+        clearCalcValidationError();
+        const elapsedDays = check.baseDayNum - check.foundDayNum;
+        const retentionDays = check.retentionDays;
 
         calcMetricsGrid.classList.remove('hidden');
         calcElapsedVal.textContent = `${elapsedDays}일`;
@@ -1610,6 +1923,18 @@
           calcExplainText.textContent = `경과일 ${elapsedDays}일로 보관 중이며, 이관까지 ${remainingDays}일 남았습니다.`;
         }
       }
+
+      // Live input error detection for calculator fields
+      [calcFoundInput, calcBaseInput, calcDaysInput].forEach((inputEl) => {
+        inputEl.addEventListener('input', () => {
+          const check = validateCalculatorInputs();
+          if (!check.valid) {
+            showCalcValidationError(check.errors);
+          } else {
+            clearCalcValidationError();
+          }
+        });
+      });
 
       // Initialize default dates for calculator (today & 3 days ago)
       (function initCalculatorDefaults() {
